@@ -1,0 +1,183 @@
+:root {
+  --accent: #c15f3c;
+  --accent-hover: #a84f30;
+  --accent-light: #fdf0eb;
+}
+
+* {
+  font-family: "游ゴシック", "Yu Gothic", "游ゴシック体", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background-color: #f8f8f8;
+}
+
+/* 左ペイン固定幅 */
+#left-pane {
+  width: 340px;
+  min-width: 340px;
+  max-width: 340px;
+}
+
+/* アクセントカラーボタン */
+.btn-primary {
+  background-color: var(--accent);
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.15s;
+}
+.btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.btn-secondary {
+  background-color: #fff;
+  color: var(--accent);
+  border: 1.5px solid var(--accent);
+  border-radius: 8px;
+  padding: 7px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.btn-secondary:hover {
+  background-color: var(--accent-light);
+}
+
+.btn-danger {
+  background-color: #dc2626;
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.15s;
+}
+.btn-danger:hover {
+  background-color: #b91c1c;
+}
+
+.btn-cancel {
+  background-color: #f3f4f6;
+  color: #374151;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.15s;
+}
+.btn-cancel:hover {
+  background-color: #e5e7eb;
+}
+
+/* 名刺カード */
+.card-item {
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  background: #fff;
+  border: 1.5px solid transparent;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  transition: border-color 0.15s, box-shadow 0.15s;
+  margin-bottom: 8px;
+}
+.card-item:hover {
+  border-color: #e5c4b8;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.10);
+}
+.card-item.selected {
+  border-color: var(--accent);
+  background-color: var(--accent-light);
+  box-shadow: 0 2px 8px rgba(193,95,60,0.15);
+}
+
+/* 検索ボックス */
+#search-box {
+  border-radius: 8px;
+  border: 1.5px solid #d1d5db;
+  padding: 8px 12px;
+  font-size: 14px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s;
+}
+#search-box:focus {
+  border-color: var(--accent);
+}
+
+/* フォーム入力 */
+.form-input {
+  border-radius: 8px;
+  border: 1.5px solid #d1d5db;
+  padding: 8px 12px;
+  font-size: 14px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s;
+  box-sizing: border-box;
+}
+.form-input:focus {
+  border-color: var(--accent);
+}
+.form-input.error {
+  border-color: #dc2626;
+}
+
+/* エラーメッセージ */
+.error-msg {
+  color: #dc2626;
+  font-size: 12px;
+  margin-top: 4px;
+  display: none;
+}
+.error-msg.visible {
+  display: block;
+}
+
+/* 詳細ラベル */
+.detail-label {
+  font-size: 11px;
+  color: #9ca3af;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.detail-value {
+  font-size: 14px;
+  color: #111827;
+  word-break: break-word;
+}
+
+/* スクロール */
+#card-list {
+  overflow-y: auto;
+}
+
+/* 右ペインのpane切替 */
+.pane {
+  display: none;
+  height: 100%;
+}
+.pane.active {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 空状態のアイコン色 */
+.empty-icon {
+  color: #d1d5db;
+}
+
+/* テキストエリア */
+textarea.form-input {
+  resize: vertical;
+  min-height: 80px;
+}

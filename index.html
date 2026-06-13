@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>名刺管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-3 shadow-sm flex-shrink-0">
+    <svg class="w-5 h-5" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="1" y="4" width="18" height="12" rx="2" fill="#c15f3c" opacity="0.15" stroke="#c15f3c" stroke-width="1.5"/>
+      <line x1="4" y1="8" x2="10" y2="8" stroke="#c15f3c" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="4" y1="11" x2="8" y2="11" stroke="#c15f3c" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+    <h1 class="text-base font-semibold text-gray-800">名刺管理</h1>
+  </header>
+
+  <!-- メインコンテナ -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- 左ペイン -->
+    <div id="left-pane" class="flex flex-col bg-white border-r border-gray-200 h-full">
+
+      <!-- 検索と新規登録 -->
+      <div class="p-4 border-b border-gray-100 flex-shrink-0">
+        <div class="relative mb-3">
+          <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/>
+          </svg>
+          <input id="search-box" type="text" placeholder="氏名・会社名・役職で検索…" style="padding-left: 36px;">
+        </div>
+        <button id="btn-new" class="btn-primary w-full flex items-center justify-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          新規登録
+        </button>
+      </div>
+
+      <!-- カード件数 -->
+      <div class="px-4 pt-3 pb-1 flex-shrink-0">
+        <span id="card-count" class="text-xs text-gray-400"></span>
+      </div>
+
+      <!-- カードリスト -->
+      <div id="card-list" class="flex-1 px-4 pb-4 overflow-y-auto"></div>
+    </div>
+
+    <!-- 右ペイン -->
+    <div class="flex-1 bg-gray-50 overflow-hidden relative">
+
+      <!-- pane-empty: 空状態 -->
+      <div id="pane-empty" class="pane active items-center justify-center">
+        <div class="text-center">
+          <svg class="w-16 h-16 mx-auto mb-4 empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 10h18M7 15h1m4 0h1M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
+          </svg>
+          <p class="text-gray-400 text-sm">名刺を選択するか、<br>新規登録してください</p>
+        </div>
+      </div>
+
+      <!-- pane-detail: 詳細 -->
+      <div id="pane-detail" class="pane overflow-y-auto">
+        <div class="p-8 max-w-xl w-full mx-auto">
+
+          <!-- 詳細ヘッダー -->
+          <div class="bg-white rounded-lg shadow-sm p-6 mb-4">
+            <div class="flex items-start justify-between gap-4 mb-1">
+              <div>
+                <h2 id="detail-name" class="text-2xl font-bold text-gray-900"></h2>
+                <p id="detail-title" class="text-sm text-gray-500 mt-0.5"></p>
+              </div>
+              <div class="flex gap-2 flex-shrink-0 mt-1">
+                <button id="btn-edit" class="btn-secondary">編集</button>
+                <button id="btn-delete" class="btn-danger">削除</button>
+              </div>
+            </div>
+            <p id="detail-company" class="text-base font-semibold mt-2" style="color: #c15f3c;"></p>
+          </div>
+
+          <!-- 連絡先 -->
+          <div class="bg-white rounded-lg shadow-sm p-6 mb-4">
+            <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4">連絡先</h3>
+            <div class="space-y-4">
+              <div id="detail-email-row">
+                <p class="detail-label">メール</p>
+                <a id="detail-email" href="#" class="detail-value text-blue-600 hover:underline"></a>
+              </div>
+              <div id="detail-phone-row">
+                <p class="detail-label">電話</p>
+                <a id="detail-phone" href="#" class="detail-value text-blue-600 hover:underline"></a>
+              </div>
+            </div>
+          </div>
+
+          <!-- メモ -->
+          <div id="detail-memo-row" class="bg-white rounded-lg shadow-sm p-6 mb-4">
+            <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">メモ</h3>
+            <p id="detail-memo" class="detail-value whitespace-pre-wrap text-sm text-gray-700"></p>
+          </div>
+
+          <!-- 作成日時 -->
+          <p id="detail-created" class="text-xs text-gray-400 text-right px-1"></p>
+        </div>
+      </div>
+
+      <!-- pane-form: 登録・編集フォーム -->
+      <div id="pane-form" class="pane overflow-y-auto">
+        <div class="p-8 max-w-xl w-full mx-auto">
+          <h2 id="form-title" class="text-xl font-bold text-gray-900 mb-6"></h2>
+          <form id="card-form" novalidate>
+            <!-- 隠しフィールド -->
+            <input type="hidden" id="input-id">
+
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-4 space-y-5">
+              <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wide">基本情報</h3>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">氏名 <span class="text-red-500">*</span></label>
+                <input id="input-name" type="text" class="form-input" placeholder="山田 太郎">
+                <p id="err-name" class="error-msg">氏名を入力してください</p>
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">会社名 <span class="text-red-500">*</span></label>
+                <input id="input-company" type="text" class="form-input" placeholder="株式会社サンプル">
+                <p id="err-company" class="error-msg">会社名を入力してください</p>
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">役職</label>
+                <input id="input-title" type="text" class="form-input" placeholder="営業部長">
+              </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-4 space-y-5">
+              <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wide">連絡先</h3>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">メール</label>
+                <input id="input-email" type="email" class="form-input" placeholder="example@company.com">
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">電話</label>
+                <input id="input-phone" type="tel" class="form-input" placeholder="03-1234-5678">
+              </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-6">
+              <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-4">メモ</h3>
+              <textarea id="input-memo" class="form-input" placeholder="自由記述…" rows="4"></textarea>
+            </div>
+
+            <div class="flex gap-3 justify-end">
+              <button type="button" id="btn-cancel" class="btn-cancel">キャンセル</button>
+              <button type="submit" id="btn-save" class="btn-primary">保存する</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
