@@ -1,370 +1,310 @@
-(function () {
-  'use strict';
+import { createClient } from '@supabase/supabase-js'
 
-  const STORAGE_KEY = 'meishi-cards';
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+)
 
-  // ----------------------------------------------------------------
-  // データ層
-  // ----------------------------------------------------------------
+// ----------------------------------------------------------------
+// データ層
+// ----------------------------------------------------------------
 
-  function loadCards() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    } catch (_) {
-      return [];
-    }
+async function fetchAll() {
+  const { data, error } = await supabase
+    .from('meishi_cards')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+async function insertCard(fields) {
+  const { data, error } = await supabase
+    .from('meishi_cards')
+    .insert([fields])
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+async function updateCard(id, fields) {
+  const { data, error } = await supabase
+    .from('meishi_cards')
+    .update(fields)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+async function removeCard(id) {
+  const { error } = await supabase
+    .from('meishi_cards')
+    .delete()
+    .eq('id', id)
+  if (error) throw error
+}
+
+// ----------------------------------------------------------------
+// 状態
+// ----------------------------------------------------------------
+
+const state = {
+  allCards: [],
+  selectedId: null,
+  query: '',
+}
+
+// ----------------------------------------------------------------
+// DOM ヘルパー
+// ----------------------------------------------------------------
+
+function $(id) { return document.getElementById(id) }
+function setText(id, text) { $(id).textContent = text }
+
+function showPane(name) {
+  ;['pane-empty', 'pane-detail', 'pane-form'].forEach(id => {
+    $(id).classList.toggle('active', id === name)
+  })
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function formatDate(iso) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} 登録`
+}
+
+// ----------------------------------------------------------------
+// 左ペイン描画
+// ----------------------------------------------------------------
+
+function filteredCards() {
+  const q = state.query.trim().toLowerCase()
+  if (!q) return state.allCards
+  return state.allCards.filter(c =>
+    c.name.toLowerCase().includes(q) ||
+    c.company.toLowerCase().includes(q) ||
+    (c.title || '').toLowerCase().includes(q)
+  )
+}
+
+function renderList() {
+  const cards = filteredCards()
+  const list = $('card-list')
+  list.innerHTML = ''
+  $('card-count').textContent = state.query
+    ? `${cards.length} / ${state.allCards.length} 件`
+    : `${state.allCards.length} 件`
+
+  if (cards.length === 0) {
+    list.innerHTML = '<p class="text-sm text-gray-400 text-center mt-8">該当する名刺がありません</p>'
+    return
   }
 
-  function saveCards(cards) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+  cards.forEach(card => {
+    const div = document.createElement('div')
+    div.className = 'card-item' + (card.id === state.selectedId ? ' selected' : '')
+    div.dataset.id = card.id
+    div.innerHTML = `
+      <p class="text-sm font-semibold text-gray-900 truncate">${escapeHtml(card.name)}</p>
+      <p class="text-xs text-gray-500 truncate mt-0.5">${escapeHtml(card.company)}</p>
+      ${card.title ? `<p class="text-xs text-gray-400 truncate">${escapeHtml(card.title)}</p>` : ''}
+    `
+    div.addEventListener('click', () => selectCard(card.id))
+    list.appendChild(div)
+  })
+}
+
+// ----------------------------------------------------------------
+// 詳細表示
+// ----------------------------------------------------------------
+
+function selectCard(id) {
+  state.selectedId = id
+  renderList()
+  showDetailPane(state.allCards.find(c => c.id === id))
+}
+
+function showDetailPane(card) {
+  if (!card) { showPane('pane-empty'); return }
+
+  setText('detail-name', card.name)
+  setText('detail-title', card.title || '')
+  setText('detail-company', card.company)
+  setText('detail-created', formatDate(card.created_at))
+
+  const emailEl = $('detail-email')
+  const emailRow = $('detail-email-row')
+  if (card.email) {
+    emailEl.textContent = card.email
+    emailEl.href = 'mailto:' + card.email
+    emailRow.style.display = ''
+  } else {
+    emailRow.style.display = 'none'
   }
 
-  function sortByDate(cards) {
-    return cards.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const phoneEl = $('detail-phone')
+  const phoneRow = $('detail-phone-row')
+  if (card.phone) {
+    phoneEl.textContent = card.phone
+    phoneEl.href = 'tel:' + card.phone
+    phoneRow.style.display = ''
+  } else {
+    phoneRow.style.display = 'none'
   }
 
-  function createCard(data) {
-    return {
-      id: crypto.randomUUID(),
-      name: data.name.trim(),
-      company: data.company.trim(),
-      title: (data.title || '').trim(),
-      email: (data.email || '').trim(),
-      phone: (data.phone || '').trim(),
-      memo: (data.memo || '').trim(),
-      createdAt: new Date().toISOString(),
-    };
+  const memoRow = $('detail-memo-row')
+  if (card.memo) {
+    setText('detail-memo', card.memo)
+    memoRow.style.display = ''
+  } else {
+    memoRow.style.display = 'none'
   }
 
-  function upsertCard(card) {
-    const cards = loadCards();
-    const idx = cards.findIndex(c => c.id === card.id);
-    if (idx >= 0) {
-      cards[idx] = card;
-    } else {
-      cards.push(card);
-    }
-    saveCards(cards);
+  showPane('pane-detail')
+}
+
+// ----------------------------------------------------------------
+// フォーム操作
+// ----------------------------------------------------------------
+
+function openFormNew() {
+  clearForm()
+  setText('form-title', '新規登録')
+  $('input-id').value = ''
+  showPane('pane-form')
+}
+
+function openFormEdit() {
+  const card = state.allCards.find(c => c.id === state.selectedId)
+  if (!card) return
+  clearForm()
+  setText('form-title', '名刺を編集')
+  $('input-id').value = card.id
+  $('input-name').value = card.name
+  $('input-company').value = card.company
+  $('input-title').value = card.title || ''
+  $('input-email').value = card.email || ''
+  $('input-phone').value = card.phone || ''
+  $('input-memo').value = card.memo || ''
+  showPane('pane-form')
+}
+
+function clearForm() {
+  $('card-form').reset()
+  $('input-id').value = ''
+  ;['input-name', 'input-company'].forEach(id => $(id).classList.remove('error'))
+  ;['err-name', 'err-company'].forEach(id => $(id).classList.remove('visible'))
+}
+
+function validateForm() {
+  let valid = true
+  if (!$('input-name').value.trim()) {
+    $('input-name').classList.add('error')
+    $('err-name').classList.add('visible')
+    valid = false
+  } else {
+    $('input-name').classList.remove('error')
+    $('err-name').classList.remove('visible')
   }
-
-  function deleteCard(id) {
-    saveCards(loadCards().filter(c => c.id !== id));
+  if (!$('input-company').value.trim()) {
+    $('input-company').classList.add('error')
+    $('err-company').classList.add('visible')
+    valid = false
+  } else {
+    $('input-company').classList.remove('error')
+    $('err-company').classList.remove('visible')
   }
+  return valid
+}
 
-  // ----------------------------------------------------------------
-  // 初期データ
-  // ----------------------------------------------------------------
-
-  function seedIfEmpty() {
-    if (loadCards().length > 0) return;
-    const seeds = [
-      {
-        id: crypto.randomUUID(),
-        name: '鈴木 花子',
-        company: '株式会社アルファデザイン',
-        title: 'マーケティング部長',
-        email: 'hanako.suzuki@alpha-design.example',
-        phone: '03-1234-5678',
-        memo: '',
-        createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-      },
-      {
-        id: crypto.randomUUID(),
-        name: '田中 誠一',
-        company: 'ベータテクノロジー合同会社',
-        title: 'エンジニア',
-        email: 'seiichi.tanaka@beta-tech.example',
-        phone: '090-0000-1111',
-        memo: 'React が得意とのこと',
-        createdAt: new Date(Date.now() - 1 * 86400000).toISOString(),
-      },
-      {
-        id: crypto.randomUUID(),
-        name: '佐藤 里奈',
-        company: 'ガンマコンサルティング株式会社',
-        title: '代表取締役',
-        email: 'rina.sato@gamma-consulting.example',
-        phone: '06-9999-8888',
-        memo: '',
-        createdAt: new Date().toISOString(),
-      },
-    ];
-    saveCards(seeds);
+function collectFormFields() {
+  return {
+    name:    $('input-name').value.trim(),
+    company: $('input-company').value.trim(),
+    title:   $('input-title').value.trim(),
+    email:   $('input-email').value.trim(),
+    phone:   $('input-phone').value.trim(),
+    memo:    $('input-memo').value.trim(),
   }
+}
 
-  // ----------------------------------------------------------------
-  // 状態
-  // ----------------------------------------------------------------
-
-  let state = {
-    selectedId: null,
-    query: '',
-  };
-
-  // ----------------------------------------------------------------
-  // DOM ヘルパー
-  // ----------------------------------------------------------------
-
-  function $(id) { return document.getElementById(id); }
-
-  function setText(id, text) { $(id).textContent = text; }
-
-  function showPane(name) {
-    ['pane-empty', 'pane-detail', 'pane-form'].forEach(id => {
-      $(id).classList.toggle('active', id === name);
-    });
+async function handleFormSubmit(e) {
+  e.preventDefault()
+  if (!validateForm()) return
+  const id = $('input-id').value
+  try {
+    const card = id
+      ? await updateCard(id, collectFormFields())
+      : await insertCard(collectFormFields())
+    state.allCards = await fetchAll()
+    state.selectedId = card.id
+    renderList()
+    showDetailPane(card)
+  } catch (err) {
+    alert('保存に失敗しました: ' + err.message)
   }
+}
 
-  function formatDate(iso) {
-    const d = new Date(iso);
-    return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} 登録`;
+function handleCancel() {
+  const card = state.allCards.find(c => c.id === state.selectedId)
+  card ? showDetailPane(card) : showPane('pane-empty')
+}
+
+async function handleDelete() {
+  if (!state.selectedId) return
+  const card = state.allCards.find(c => c.id === state.selectedId)
+  if (!card) return
+  if (!confirm(`「${card.name}」の名刺を削除しますか？\nこの操作は取り消せません。`)) return
+  try {
+    await removeCard(state.selectedId)
+    state.allCards = await fetchAll()
+    state.selectedId = null
+    renderList()
+    showPane('pane-empty')
+  } catch (err) {
+    alert('削除に失敗しました: ' + err.message)
   }
+}
 
-  // ----------------------------------------------------------------
-  // 左ペイン描画
-  // ----------------------------------------------------------------
+// ----------------------------------------------------------------
+// イベント登録
+// ----------------------------------------------------------------
 
-  function renderList() {
-    const cards = sortByDate(loadCards());
-    const q = state.query.trim().toLowerCase();
-    const filtered = q
-      ? cards.filter(c =>
-          c.name.toLowerCase().includes(q) ||
-          c.company.toLowerCase().includes(q) ||
-          c.title.toLowerCase().includes(q)
-        )
-      : cards;
+function bindEvents() {
+  $('btn-new').addEventListener('click', openFormNew)
+  $('btn-edit').addEventListener('click', openFormEdit)
+  $('btn-delete').addEventListener('click', handleDelete)
+  $('btn-cancel').addEventListener('click', handleCancel)
+  $('card-form').addEventListener('submit', handleFormSubmit)
+  $('search-box').addEventListener('input', e => {
+    state.query = e.target.value
+    renderList()
+  })
+}
 
-    const list = $('card-list');
-    list.innerHTML = '';
+// ----------------------------------------------------------------
+// 初期化
+// ----------------------------------------------------------------
 
-    $('card-count').textContent = q
-      ? `${filtered.length} / ${cards.length} 件`
-      : `${cards.length} 件`;
-
-    if (filtered.length === 0) {
-      list.innerHTML = '<p class="text-sm text-gray-400 text-center mt-8">該当する名刺がありません</p>';
-      return;
-    }
-
-    filtered.forEach(card => {
-      const div = document.createElement('div');
-      div.className = 'card-item' + (card.id === state.selectedId ? ' selected' : '');
-      div.dataset.id = card.id;
-      div.innerHTML = `
-        <p class="text-sm font-semibold text-gray-900 truncate">${escapeHtml(card.name)}</p>
-        <p class="text-xs text-gray-500 truncate mt-0.5">${escapeHtml(card.company)}</p>
-        ${card.title ? `<p class="text-xs text-gray-400 truncate">${escapeHtml(card.title)}</p>` : ''}
-      `;
-      div.addEventListener('click', () => selectCard(card.id));
-      list.appendChild(div);
-    });
+async function init() {
+  bindEvents()
+  try {
+    state.allCards = await fetchAll()
+  } catch (err) {
+    alert('データの読み込みに失敗しました: ' + err.message)
   }
+  renderList()
+  showPane('pane-empty')
+}
 
-  function escapeHtml(str) {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  // ----------------------------------------------------------------
-  // 詳細表示
-  // ----------------------------------------------------------------
-
-  function selectCard(id) {
-    state.selectedId = id;
-    renderList();
-    showDetailPane(id);
-  }
-
-  function showDetailPane(id) {
-    const cards = loadCards();
-    const card = cards.find(c => c.id === id);
-    if (!card) { showPane('pane-empty'); return; }
-
-    setText('detail-name', card.name);
-    setText('detail-title', card.title);
-    setText('detail-company', card.company);
-    setText('detail-created', formatDate(card.createdAt));
-
-    const emailEl = $('detail-email');
-    const emailRow = $('detail-email-row');
-    if (card.email) {
-      emailEl.textContent = card.email;
-      emailEl.href = 'mailto:' + card.email;
-      emailRow.style.display = '';
-    } else {
-      emailRow.style.display = 'none';
-    }
-
-    const phoneEl = $('detail-phone');
-    const phoneRow = $('detail-phone-row');
-    if (card.phone) {
-      phoneEl.textContent = card.phone;
-      phoneEl.href = 'tel:' + card.phone;
-      phoneRow.style.display = '';
-    } else {
-      phoneRow.style.display = 'none';
-    }
-
-    const memoRow = $('detail-memo-row');
-    if (card.memo) {
-      setText('detail-memo', card.memo);
-      memoRow.style.display = '';
-    } else {
-      memoRow.style.display = 'none';
-    }
-
-    showPane('pane-detail');
-  }
-
-  // ----------------------------------------------------------------
-  // フォーム操作
-  // ----------------------------------------------------------------
-
-  function openFormNew() {
-    clearForm();
-    setText('form-title', '新規登録');
-    $('input-id').value = '';
-    showPane('pane-form');
-  }
-
-  function openFormEdit(id) {
-    const card = loadCards().find(c => c.id === id);
-    if (!card) return;
-    clearForm();
-    setText('form-title', '名刺を編集');
-    $('input-id').value = card.id;
-    $('input-name').value = card.name;
-    $('input-company').value = card.company;
-    $('input-title').value = card.title;
-    $('input-email').value = card.email;
-    $('input-phone').value = card.phone;
-    $('input-memo').value = card.memo;
-    showPane('pane-form');
-  }
-
-  function clearForm() {
-    $('card-form').reset();
-    $('input-id').value = '';
-    ['input-name', 'input-company'].forEach(id => {
-      $(id).classList.remove('error');
-    });
-    ['err-name', 'err-company'].forEach(id => {
-      $(id).classList.remove('visible');
-    });
-  }
-
-  function validateForm() {
-    let valid = true;
-    const name = $('input-name').value.trim();
-    const company = $('input-company').value.trim();
-
-    if (!name) {
-      $('input-name').classList.add('error');
-      $('err-name').classList.add('visible');
-      valid = false;
-    } else {
-      $('input-name').classList.remove('error');
-      $('err-name').classList.remove('visible');
-    }
-
-    if (!company) {
-      $('input-company').classList.add('error');
-      $('err-company').classList.add('visible');
-      valid = false;
-    } else {
-      $('input-company').classList.remove('error');
-      $('err-company').classList.remove('visible');
-    }
-
-    return valid;
-  }
-
-  function handleFormSubmit(e) {
-    e.preventDefault();
-    if (!validateForm()) return;
-
-    const existingId = $('input-id').value;
-    const data = {
-      name: $('input-name').value,
-      company: $('input-company').value,
-      title: $('input-title').value,
-      email: $('input-email').value,
-      phone: $('input-phone').value,
-      memo: $('input-memo').value,
-    };
-
-    let card;
-    if (existingId) {
-      const cards = loadCards();
-      const old = cards.find(c => c.id === existingId);
-      card = { ...old, ...data,
-        name: data.name.trim(),
-        company: data.company.trim(),
-        title: data.title.trim(),
-        email: data.email.trim(),
-        phone: data.phone.trim(),
-        memo: data.memo.trim(),
-      };
-    } else {
-      card = createCard(data);
-    }
-
-    upsertCard(card);
-    state.selectedId = card.id;
-    renderList();
-    showDetailPane(card.id);
-  }
-
-  function handleCancel() {
-    if (state.selectedId) {
-      showDetailPane(state.selectedId);
-    } else {
-      showPane('pane-empty');
-    }
-  }
-
-  function handleDelete() {
-    if (!state.selectedId) return;
-    const card = loadCards().find(c => c.id === state.selectedId);
-    if (!card) return;
-    if (!confirm(`「${card.name}」の名刺を削除しますか？\nこの操作は取り消せません。`)) return;
-    deleteCard(state.selectedId);
-    state.selectedId = null;
-    renderList();
-    showPane('pane-empty');
-  }
-
-  // ----------------------------------------------------------------
-  // イベント登録
-  // ----------------------------------------------------------------
-
-  function bindEvents() {
-    $('btn-new').addEventListener('click', openFormNew);
-    $('btn-edit').addEventListener('click', () => openFormEdit(state.selectedId));
-    $('btn-delete').addEventListener('click', handleDelete);
-    $('btn-cancel').addEventListener('click', handleCancel);
-    $('card-form').addEventListener('submit', handleFormSubmit);
-    $('search-box').addEventListener('input', e => {
-      state.query = e.target.value;
-      renderList();
-    });
-  }
-
-  // ----------------------------------------------------------------
-  // 初期化
-  // ----------------------------------------------------------------
-
-  function init() {
-    seedIfEmpty();
-    bindEvents();
-    renderList();
-    showPane('pane-empty');
-  }
-
-  init();
-
-})();
+init()

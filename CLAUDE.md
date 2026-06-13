@@ -7,8 +7,9 @@
 | マークアップ | HTML5 |
 | スクリプト | Vanilla JavaScript（ES2020+、フレームワークなし） |
 | スタイル | Tailwind CSS（CDN 読み込み） + styles.css（カスタム） |
-| データ永続化 | localStorage（サーバー・DB・外部API は使わない） |
-| ビルド | なし（npm / Vite / Webpack 等は一切使わない） |
+| ビルド | Vite（`npm run dev` で開発サーバー起動） |
+| データ永続化 | Supabase（PostgreSQL）。`meishi_cards` テーブル |
+| 環境変数 | `.env` に `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` を記載 |
 
 ---
 
@@ -16,17 +17,20 @@
 
 ```
 名刺管理アプリ/
-├── index.html   # HTMLのみ。構造定義・CDN読み込み・スクリプト・スタイルの参照先
-├── app.js       # ビジネスロジック全般（CRUD・状態管理・イベント）
-├── styles.css   # Tailwindで表現できないカスタムスタイルのみ
-├── CLAUDE.md    # このファイル
-└── spec.md      # 仕様書
+├── index.html      # DOM構造のみ。Tailwind CDN・styles.css・app.jsを読み込む
+├── app.js          # ビジネスロジック全般（Supabase CRUD・状態管理・イベント）
+├── styles.css      # Tailwindで表現できないカスタムスタイルのみ
+├── package.json    # Vite / @supabase/supabase-js の依存定義
+├── .env            # Supabase接続情報（Git管理外）
+├── .gitignore      # .env / node_modules / dist を除外
+├── CLAUDE.md       # このファイル
+└── spec.md         # 仕様書
 ```
 
 ### 各ファイルの責務
 
-- **index.html**: DOM構造のみ記述。`<script src="app.js">` と `<link rel="stylesheet" href="styles.css">` を持つ。インラインスクリプトは書かない。
-- **app.js**: すべての JavaScript を即時実行関数 `(function() { ... })();` で包む。localStorage の読み書き、画面切替、イベントハンドラをすべてここに集約する。
+- **index.html**: DOM構造のみ記述。`<script type="module" src="/app.js">` と `<link rel="stylesheet" href="styles.css">` を持つ。インラインスクリプトは書かない。
+- **app.js**: Supabase クライアントの初期化・全CRUD操作・画面切替・イベントハンドラを集約する。ES module として書く（IIFEは不要）。
 - **styles.css**: Tailwind で表現できない固有スタイル（カスタムカラー変数、游ゴシック指定、左ペイン幅固定など）のみ記述する。
 
 ---
@@ -35,7 +39,7 @@
 
 ### 画面切替方式
 
-右ペインは3つのパネルを `id` で管理し、`hidden` クラスの付け外しで切り替える。
+右ペインは3つのパネルを `id` で管理し、`active` クラスの付け外しで切り替える。
 
 ```
 pane-empty   # 何も選択していない初期状態
@@ -61,45 +65,42 @@ pane-form    # 登録・編集フォーム
 
 - `const` を優先する。再代入が必要な場合のみ `let` を使う。`var` は使わない。
 
-### グローバル汚染禁止
+### 非同期処理
 
-`app.js` の全コードを即時実行関数で包む。
-
-```js
-(function () {
-  'use strict';
-  // ここにすべてのコードを書く
-})();
-```
+- Supabase 呼び出しはすべて `async/await` で書く。
+- エラーは `try/catch` で捕捉し、`alert` でユーザーに通知する。
 
 ### コメント方針
 
-コードを読めば明らかなことはコメントしない。**なぜその実装をしているか**が非自明なときのみ1行コメントを書く。関数ごとのブロックコメントは書かない。
+コードを読めば明らかなことはコメントしない。**なぜその実装をしているか**が非自明なときのみ1行コメントを書く。
 
 ---
 
 ## 4. データ構造
 
-### 名刺1件のオブジェクト
+### Supabase テーブル（`meishi_cards`）
 
-```js
-{
-  id:        String,   // crypto.randomUUID() で自動採番
-  name:      String,   // 必須: 氏名
-  company:   String,   // 必須: 会社名
-  title:     String,   // 任意: 役職
-  email:     String,   // 任意: メールアドレス
-  phone:     String,   // 任意: 電話番号
-  memo:      String,   // 任意: メモ（複数行可）
-  createdAt: String,   // 必須: ISO8601 文字列（new Date().toISOString()）
-}
+| カラム | 型 | 制約 | 備考 |
+|---|---|---|---|
+| id | uuid | PK, default gen_random_uuid() | 自動採番 |
+| name | text | NOT NULL | 氏名 |
+| company | text | NOT NULL | 会社名 |
+| title | text | — | 役職（任意） |
+| email | text | — | メール（任意） |
+| phone | text | — | 電話（任意） |
+| memo | text | — | メモ（任意） |
+| created_at | timestamptz | NOT NULL, default now() | 自動付与 |
+
+### RLS（Row Level Security）
+
+- `anon` ロール（Publishable key）に select / insert / update / delete を許可するポリシー4つを設定済み。
+
+### 環境変数（`.env`）
+
 ```
-
-### localStorage
-
-- キー: `meishi-cards`
-- 値: 名刺オブジェクトの配列を `JSON.stringify` した文字列
-- 並び順: `createdAt` の降順（新しい順）で表示する
+VITE_SUPABASE_URL=https://xxxx.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
+```
 
 ---
 
@@ -128,10 +129,9 @@ pane-form    # 登録・編集フォーム
 
 | 禁止事項 | 理由 |
 |---|---|
-| `npm` / `node_modules` の使用 | ビルドレスを維持するため |
-| Vite / Webpack 等ビルドツールの導入 | 同上 |
-| サーバーサイド処理（Node.js / Python 等） | 静的ファイルのみで完結させるため |
-| 外部API 呼び出し（fetch / XHR） | オフラインでも動作するため |
 | `var` の使用 | スコープ混乱を避けるため |
-| グローバルスコープへの直接定義 | 即時実行関数で包む設計のため |
-| 4ファイル目以上の追加 | `index.html` / `app.js` / `styles.css` の3ファイル構成を維持するため |
+| グローバルスコープへの直接定義 | ES module スコープで管理するため |
+| Supabase 以外の外部API 呼び出し | データソースを一元化するため |
+| サーバーサイド処理（Node.js / Python 等） | 静的ファイル + Supabase で完結させるため |
+| `.env` の Git コミット | 認証情報の漏洩を防ぐため |
+| `node_modules` / `dist` の Git コミット | `.gitignore` で除外済み |
